@@ -1,0 +1,47 @@
+name: Run Codex
+
+on:
+  workflow_dispatch:
+    inputs:
+      system_instruction:
+        description: "System instruction for Codex (defines its role/behavior)"
+        required: true
+        type: string
+        default: "You are a helpful assistant."
+      prompt:
+        description: "Prompt to send to Codex"
+        required: true
+        type: string
+
+jobs:
+  run-codex:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Codex CLI
+        run: npm install -g @openai/codex
+
+      - name: Seed ChatGPT subscription credentials
+        env:
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+        run: |
+          mkdir -p "$HOME/.codex" && chmod 700 "$HOME/.codex"
+          # Only write if missing — preserves refreshed tokens on persistent runners
+          if [ ! -f "$HOME/.codex/auth.json" ]; then
+            printf '%s' "$CODEX_AUTH_JSON" > "$HOME/.codex/auth.json"
+            chmod 600 "$HOME/.codex/auth.json"
+          fi
+
+      - name: Write system instruction to AGENTS.md
+        env:
+          SYSTEM_INSTRUCTION: ${{ github.event.inputs.system_instruction }}
+        run: printf '%s\n' "$SYSTEM_INSTRUCTION" > AGENTS.md
+
+      - name: Run Codex
+        env:
+          USER_PROMPT: ${{ github.event.inputs.prompt }}
+        run: codex exec --sandbox danger-full-access "$USER_PROMPT"
